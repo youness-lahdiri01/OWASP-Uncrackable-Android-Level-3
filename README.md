@@ -1,92 +1,240 @@
-# Cracker OWASP Uncrackable Android Level 3
+# UnCrackable Level 3 – Flag Extraction Guide
 
-## Description
-Ce laboratoire a pour objectif d’analyser et comprendre les mécanismes de protection avancés d’une application Android sécurisée (OWASP Uncrackable Level 3), incluant les protections natives, anti-debug, anti-tampering et vérification d’intégrité.
+## 1. Objective
 
-L’objectif est d’apprendre les techniques d’analyse statique et dynamique utilisées en sécurité mobile.
+The goal is to bypass the application’s protections and extract the hidden flag from the APK.
 
----
+Typical protections include:
 
-## Objectifs d’apprentissage
-À la fin de ce lab, vous serez capable de :
-
-- Décompiler et analyser une APK Android
-- Comprendre et modifier du code Java et Smali
-- Analyser une bibliothèque native `.so`
-- Identifier les mécanismes anti-debug et anti-tamper
-- Comprendre une logique de vérification de mot de passe côté natif
-- Utiliser des outils d’analyse comme Jadx, apktool et Ghidra
+* Root detection
+* Frida detection
+* Debugger detection
+* Native (C/C++) verification logic
+* Obfuscation and string encryption
 
 ---
 
-## Prérequis
+# 2. Requirements
 
-- Android Studio installé
-- Jadx-GUI
-- apktool
-- Ghidra
-- Un appareil Android ou émulateur
-- Connaissances de base en Java et architecture Android
+## Required Tools
 
----
+* Android Emulator (x86 / x86_64 / ARM64)
+* ADB (Android Debug Bridge)
+* Frida + matching `frida-server`
+* JADX or APKTool
+* Optional:
 
-## Étape 1 : Analyse statique avec Jadx-GUI
-
-- Ouvrir l’APK dans Jadx-GUI
-- Explorer les classes Java principales
-- Identifier la logique de vérification côté application
-- Repérer les fonctions liées à la sécurité (root check, tampering check)
+  * Ghidra
+  * IDA Pro
 
 ---
 
-## Étape 2 : Décompilation avec apktool
+# 3. Static Analysis
 
-- Décompiler l’APK pour obtenir les fichiers Smali
-- Analyser la structure du projet
-- Localiser les contrôles de sécurité dans le code Smali
-- Préparer l’application pour modification
+## Decompile the APK
 
----
+Use JADX or APKTool to inspect the application structure.
 
-## Étape 3 : Patch Smali
+Focus on:
 
-- Identifier les conditions de détection de modification ou root
-- Modifier la logique conditionnelle dans les fichiers Smali
-- Neutraliser les vérifications de sécurité (tamper detection / root detection)
-- Recompiler et signer l’APK modifiée
+* `MainActivity`
+* Validation / Check classes
+* Native library loaders
+* JNI bridge methods
 
----
+Example:
 
-## Étape 4 : Analyse de la librairie native avec Ghidra
-
-- Charger `libuncrackable3.so` dans Ghidra
-- Analyser les fonctions natives principales
-- Identifier les protections anti-debug et anti-Frida
-- Comprendre les appels JNI entre Java et natif
+```java
+public native boolean verify(String input);
+```
 
 ---
 
-## Étape 5 : Analyse de la logique native
+## Detect Native Library Usage
 
-- Étudier la fonction de vérification du mot de passe
-- Comprendre l’utilisation d’opérations XOR et transformations byte par byte
-- Identifier les entrées utilisateur et leur traitement natif
-- Suivre le flux complet de validation jusqu’au résultat final
+Search for:
 
----
+```java
+System.loadLibrary("native-lib");
+```
 
-## Résultat attendu
-
-À la fin du laboratoire, l’application ne doit plus bloquer l’accès et vous devez être capable de comprendre comment le mot de passe est validé au niveau natif.
+This indicates that important verification logic is implemented inside a native `.so` library.
 
 ---
 
-## Conclusion
+# 4. Runtime Setup
 
-Ce lab permet de comprendre en profondeur :
+## Start Frida Server
 
-- Les limites de la sécurité côté client Android
-- L’importance des vérifications natives
-- Les techniques courantes de protection et leur contournement en environnement de test
+Push the Frida server binary:
 
-Ce type d’analyse est essentiel pour les audits de sécurité mobile et le reverse engineering éthique.
+```bash
+adb push frida-server /data/local/tmp/
+```
+
+Make it executable:
+
+```bash
+adb shell chmod +x /data/local/tmp/frida-server
+```
+
+Launch Frida server:
+
+```bash
+adb shell /data/local/tmp/frida-server &
+```
+
+---
+
+## Verify Frida Connection
+
+```bash
+frida-ps -U
+```
+
+If the target app appears in the process list, instrumentation is working.
+
+---
+
+# 5. Bypass Application Protections
+
+Common protections include:
+
+* Root detection
+* Emulator detection
+* Debugger detection
+* Frida detection
+* Tamper detection
+
+The objective is to make the app believe it is running in a clean environment.
+
+Typical strategy:
+
+* Force detection methods to return `false`
+* Disable anti-debug checks
+* Hide Frida-related artifacts
+
+---
+
+# 6. Hook Java Validation Logic
+
+Search for methods such as:
+
+* `verify()`
+* `validate()`
+* `checkPassword()`
+* `isCorrect()`
+
+Possible goals:
+
+* Force validation to always succeed
+* Capture runtime arguments
+* Observe decrypted strings
+
+Example hook target:
+
+```java
+public boolean verify(String input)
+```
+
+Possible outcomes:
+
+* Return value forced to `true`
+* Correct input captured dynamically
+
+---
+
+# 7. Native Analysis
+
+Extract the native library:
+
+```text
+lib/armeabi-v7a/libnative-lib.so
+```
+
+Analyze it using:
+
+* Ghidra
+* IDA Pro
+
+Focus on:
+
+* JNI exported functions
+* String comparison logic
+* Encryption routines
+* Hashing functions
+* Obfuscated control flow
+<img width="563" height="270" alt="Screenshot 2026-04-26 172923" src="https://github.com/user-attachments/assets/13e13651-500f-4fc5-b8e7-6af4f1fbeb30" />
+
+---
+
+# 8. Native Hooking (If Required)
+
+If Java-layer hooks are insufficient:
+
+* Hook native JNI functions
+* Intercept comparison functions
+* Modify return values dynamically
+
+Common targets:
+
+* `strcmp`
+* Custom validation routines
+* JNI bridge methods
+
+Goal:
+
+* Force successful verification
+* Observe plaintext values in memory
+
+---
+<img width="1919" height="851" alt="Screenshot 2026-04-26 174014" src="https://github.com/user-attachments/assets/371b1686-a090-43ed-875a-ebd20218eabd" />
+
+# 9. Extract the Flag
+
+After protections are bypassed:
+<img width="1919" height="1029" alt="Screenshot 2026-04-22 144941" src="https://github.com/user-attachments/assets/de4b7ca2-f102-429d-b5cd-2da4b7790d30" />
+
+1. Launch the application
+2. Enter arbitrary input
+3. Trigger validation
+4. Observe the output
+<img width="1420" height="204" alt="Screenshot 2026-05-09 182455" src="https://github.com/user-attachments/assets/dbe38b42-8009-4533-b5c7-7b6e1ce8730b" />
+
+The flag may appear in:
+
+* UI elements
+* Toast messages
+* Android logs
+* Native memory
+<img width="1474" height="121" alt="Screenshot 2026-05-09 182526" src="https://github.com/user-attachments/assets/c5b7317d-342b-43ea-8274-0967645176b5" />
+
+Typical format:
+
+```text
+MSTG{...}
+```
+
+---
+
+# 10. Complete Attack Flow
+
+```text
+1. Decompile APK
+2. Identify validation logic
+3. Detect native library usage
+4. Start Frida instrumentation
+5. Bypass anti-debug and anti-Frida checks
+6. Hook validation functions
+7. Force successful verification
+8. Extract the flag
+```
+
+---
+<img width="471" height="909" alt="Screenshot 2026-05-09 175138" src="https://github.com/user-attachments/assets/50a802eb-d10d-4ba2-a115-d90985c8341c" />
+
+# Notes
+
+* UnCrackable Level 3 is designed for mobile application security training.
+* Dynamic instrumentation and native analysis are commonly used in mobile reverse engineering exercises.
+* Always perform testing only in authorized lab or educational environments.
